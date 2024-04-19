@@ -1,19 +1,18 @@
 #include "algorithm.hpp"
-#include <matplotlibcpp.h>
-using namespace matplotlibcpp;
 
-RRT::RRT(){
+
+RRT::RRT(ros::NodeHandle nh){
     srand((unsigned) time(NULL));
+    n = nh;
 
     // parameters
-    map_size.x = 100;
-    map_size.y = 100;
-
-    start_point.x = 0;
-    start_point.y = 0;
+    start_point.x = -1;
+    start_point.y = -1;// topic
+    start_point.z = -1;
 
     end_point.x = 99;
-    end_point.y = 99;
+    end_point.y = 99;// topic
+    end_point.z = 99;
 
     max_point_radius = 4;
     end_point_radius = 8;
@@ -21,221 +20,187 @@ RRT::RRT(){
     times = 2000;
 
     points.push_back(start_point);
-    point_links[start_point.x+start_point.y*map_size.x] = 1;
-    point_costs[start_point.x+start_point.y*map_size.x] = 0;
-    //points.push_back(end_point);
-    point_links[end_point.x+end_point.y*map_size.x] = start_point.x+start_point.y*map_size.x;
-    vector<vector<int>> map_obstacle_(map_size.y, vector<int>(map_size.x));
-    map_obstacle = map_obstacle_;
-    read_map_from_file("../maps/test_map.txt");
-    draw_map(map_obstacle);
-    second_edition();
-    show_obstacle();
-    show_road();
-    show();
-    show_obstacle();
-    show_result();
-    show();
-}
-
-void RRT::minimize_trajectory(){
+    point_links[start_point.x+start_point.y*map_size.x + start_point.z*map_size.x*map_size.y] = 1;
+    point_costs[start_point.x+start_point.y*map_size.x + start_point.z*map_size.x*map_size.y] = 0;
     
+    point_links[end_point.x+end_point.y*map_size.x+end_point.z*map_size.x*map_size.y] = start_point.x+start_point.y*map_size.x+start_point.z*map_size.x*map_size.y;
+    vector<vector<vector<int>>> map_obstacle_(map_size.z, vector<vector<int>>(map_size.y, vector<int>(map_size.x)));
+    map_obstacle = map_obstacle_;
+
+    read_map_from_file("../maps/test_map.txt");
+    rosNodeInit();
+
+    //algorithm();
+    //show_obstacle();
+    //show_road();
+    //show();
+    //show_obstacle();
+    //show_result();
+    //show();
 }
 
-void RRT::show_road(){
-    vector<int> x, y;
-    int a;
-    x.push_back(start_point.x);
-    y.push_back(start_point.y);
-    plot(x, y, "o");
-    x.clear();y.clear();
-    for (int i = 1; i < points.size(); i++){
-        x.push_back(points[i].x);
-        y.push_back(points[i].y);
-        plot(x, y, "o");
-        a = point_links[points[i].x + points[i].y *map_size.x];
-        x.push_back(a%int(map_size.x));
-        y.push_back(a/map_size.x);
-        plot(x, y);
-        x.clear();y.clear();
-    }
+void RRT::rosNodeInit(){
+    desired_position_pub = n.advertise<geometry_msgs::PoseStamped>("/vehicle/rrt_desired_position", 1);
+    visualization_pub = n.advertise<visualization_msgs::Marker>("visualization_marker", 1);
+    local_position_sub = n.subscribe<geometry_msgs::PoseStamped>("mavros/local_position/pose", 1, &RRT::local_position_callback, this);
+    end_position_sub = n.subscribe<geometry_msgs::PoseStamped>("/vehicle/rrt_end_position", 1, &RRT::end_position_callback, this);
 }
 
-void RRT::show_result(){
-    vector<int> x, y;
-    int a, b, c;
-    x.push_back(end_point.x);
-    y.push_back(end_point.y);
-    //x.push_back(new_point.x);
-    //y.push_back(new_point.y);
-    a = end_point.x + end_point.y * map_size.x;
-    while(b != start_point.x || c != start_point.y){
-        a = point_links[a];
-        b = a%int(map_size.x);
-        c = a/int(map_size.x);
-        x.push_back(b);
-        y.push_back(c);
-    }
-    plot(x, y);
-    plot(x, y, "o");
+void RRT::local_position_callback(const geometry_msgs::PoseStamped::ConstPtr& msg){
+    start_point.x = msg->pose.position.x;
+    start_point.y = msg->pose.position.y;
+    start_point.z = msg->pose.position.z;
 }
 
-void RRT::show_obstacle(){
-    vector<int> x, y;
-    for (int i = 0; i < map_size.y; i++){
-        for (int j = 0; j < map_size.x; j++){
-            if (map_obstacle[i][j]){
-                x.push_back(j);
-                y.push_back(i);
-            }
-        }
-    }
-    plot(x, y, "o");
+void RRT::end_position_callback(const geometry_msgs::PoseStamped::ConstPtr& msg){
+    end_point.x = msg->pose.position.x;
+    end_point.y = msg->pose.position.y;
+    end_point.z = msg->pose.position.z;
 }
 
-void RRT::first_edition(){
-    int a, h, distance, timer, i = 0;
+// void RRT::minimize_trajectory(){
+    
+// }
+
+// void RRT::show_road(){
+//     vector<int> x, y;
+//     int a;
+//     x.push_back(start_point.x);
+//     y.push_back(start_point.y);
+//     plot(x, y, "o");
+//     x.clear();y.clear();
+//     for (int i = 1; i < points.size(); i++){
+//         x.push_back(points[i].x);
+//         y.push_back(points[i].y);
+//         plot(x, y, "o");
+//         a = point_links[points[i].x + points[i].y *map_size.x];
+//         x.push_back(a%int(map_size.x));
+//         y.push_back(a/map_size.x);
+//         plot(x, y);
+//         x.clear();y.clear();
+//     }
+// }
+
+// void RRT::show_result(){
+//     vector<int> x, y;
+//     int a, b, c;
+//     x.push_back(end_point.x);
+//     y.push_back(end_point.y);
+//     //x.push_back(new_point.x);
+//     //y.push_back(new_point.y);
+//     a = end_point.x + end_point.y * map_size.x;
+//     while(b != start_point.x || c != start_point.y){
+//         a = point_links[a];
+//         b = a%int(map_size.x);
+//         c = a/int(map_size.x);
+//         x.push_back(b);
+//         y.push_back(c);
+//     }
+//     plot(x, y);
+//     plot(x, y, "o");
+// }
+
+// void RRT::show_obstacle(){
+//     vector<int> x, y;
+//     for (int i = 0; i < map_size.y; i++){
+//         for (int j = 0; j < map_size.x; j++){
+//             if (map_obstacle[i][j]){
+//                 x.push_back(j);
+//                 y.push_back(i);
+//             }
+//         }
+//     }
+//     plot(x, y, "o");
+// }
+
+void RRT::algorithm(){
+    int a, b, c, distance;
     double r;
-    bool is_obstacle;
-    while (i < times){
-        cout << 3 << endl;
-        // рандомная точка в пределах карты
-        random_point.x = rand()%int(map_size.x);
-        random_point.y = rand()%int(map_size.y);
-        // находим ближайшую точку к рандомной
-        nearest_point(random_point, near_random_point);
-        // находим угол между точками
-        is_obstacle = true;
-        timer = 5;
-        while (is_obstacle && timer > 0){
-            cout << 2 << endl;
-            // рандомим дистанцию от ближайшей до новой
-            distance = 4 + rand()%max_point_radius;
-            // находим растояние от рандомной точки до ближайшей к рандомной
-            r = sqrt(pow(random_point.x-near_random_point.x, 2) + pow(random_point.y-near_random_point.y, 2));
-            // находим Y координату у новой точки
-            h = round((distance * (random_point.y - near_random_point.y))/r);
-            // находим X координату у новой точки
-            a = round((distance * (random_point.x - near_random_point.x))/r);
-            new_point.x = near_random_point.x + a;
-            new_point.y = near_random_point.y + h;
-            is_obstacle =  false;
-            if (!(new_point.x >= 0 && new_point.y >= 0 && new_point.x < map_size.x && new_point.y < map_size.y && \
-                !is_obstacle_on_road(near_random_point, new_point) && !point_links[new_point.x + new_point.y *map_size.x])){
-                    is_obstacle = true;
-                }
-            cout << 4 << endl;
-            timer--;
-        }
-        if (timer > 0){
-            cout  << 1 << endl;
-            point_links[new_point.x + new_point.y*map_size.x] = near_random_point.x + near_random_point.y * map_size.x;
-            points.push_back(new_point);
-            i++;
-
-            if (new_point.x < end_point_radius+end_point.x and new_point.y < end_point_radius+end_point.y \
-                and new_point.x > end_point.x-end_point_radius and new_point.y > end_point.y-end_point_radius){
-                    cout << "Find a way !!" << endl;
-                    break;
-                }
-        }
-    }
-    cout << points.size() << endl;
-}
-
-void RRT::second_edition(){
-    int a, h, distance;
-    double r;
-    bool is_find_a_way = false;
     for (int i = 0; i < times;){
         cout << 3 << endl;
         // рандомная точка в пределах карты
         random_point.x = rand()%int(map_size.x);
         random_point.y = rand()%int(map_size.y);
+        random_point.z = rand()%int(map_size.z);
         // находим ближайшую точку к рандомной
-        nearest_point(random_point, near_random_point);
+        nearest_point(random_point, near_random_point); 
         // находим угол между точками
         for (int timer = 2; 0 < timer; timer--){
             cout << 2 << endl;
             // рандомим дистанцию от ближайшей до новой
             distance = 4 + rand()%max_point_radius;
             // находим растояние от рандомной точки до ближайшей к рандомной
-            r = sqrt(pow(random_point.x-near_random_point.x, 2) + pow(random_point.y-near_random_point.y, 2));
-            // находим Y координату у новой точки
-            h = round((distance * (random_point.y - near_random_point.y))/r);
-            // находим X координату у новой точки
-            a = round((distance * (random_point.x - near_random_point.x))/r);
-            new_point.x = near_random_point.x + a;
-            new_point.y = near_random_point.y + h;
+            r = sqrt(pow(random_point.x-near_random_point.x, 2) + pow(random_point.y-near_random_point.y, 2) + pow(random_point.z-near_random_point.z, 2));
+            // находим XYZ координаты у новой точки
+            new_point.x = near_random_point.x + round((distance * (random_point.x - near_random_point.x))/r);
+            new_point.y = near_random_point.y + round((distance * (random_point.y - near_random_point.y))/r);
+            new_point.z = near_random_point.z + round((distance * (random_point.z - near_random_point.z))/r);
+            int new_position = new_point.x + new_point.y *map_size.x + new_point.z *map_size.x*map_size.y;
             //
-            if (!(new_point.x >= 0 && new_point.y >= 0 && new_point.x < map_size.x && new_point.y < map_size.y && \
-                !is_obstacle_on_road(near_random_point, new_point) && !point_links[new_point.x + new_point.y *map_size.x])){
+            if (!(new_point.x >= 0 && new_point.y >= 0 && new_point.z >= 0 && new_point.x < map_size.x && new_point.y < map_size.y && new_point.z < map_size.z && \
+                !is_obstacle_on_road(near_random_point, new_point) && !point_links[new_position])){
                 cout << "8" << endl;
                 continue;
             }
-            neighborhood_points.clear();
+            
             find_neighborhood_point(new_point, neighborhood_points);
             cout << 5 << endl;
             if (!neighborhood_points.size()){
                 cout << "9" << endl;
                 continue;
             }
+            int position;
             double min_cost = -1;
             for (int j = 0; j < neighborhood_points.size(); j++){
-                double lenght = sqrt(pow(neighborhood_points[j].x-new_point.x, 2) + pow(neighborhood_points[j].y-new_point.y, 2));
-                double cost = lenght + point_costs[neighborhood_points[j].x+neighborhood_points[j].y*map_size.x];
+                double lenght = sqrt(pow(neighborhood_points[j].x-new_point.x, 2) + pow(neighborhood_points[j].y-new_point.y, 2) + pow(neighborhood_points[i].z-new_point.z, 2));
+                double cost = lenght + point_costs[neighborhood_points[j].x+neighborhood_points[j].y*map_size.x + neighborhood_points[j].z*map_size.x*map_size.y];
                 if (cost < min_cost || min_cost == -1){
                     near_random_point.x = neighborhood_points[j].x;
                     near_random_point.y = neighborhood_points[j].y;
+                    near_random_point.z = neighborhood_points[j].z;
                     min_cost = cost;
                 }
             }
             for (int j = 0; j < neighborhood_points.size(); j++){
-                if (near_random_point.x == neighborhood_points[j].x && near_random_point.y == neighborhood_points[j].y){
+                if (near_random_point.x == neighborhood_points[j].x && near_random_point.y == neighborhood_points[j].y && near_random_point.z == neighborhood_points[j].z){
                     continue;
                 }
-                double lenght = sqrt(pow(neighborhood_points[j].x-new_point.x, 2) + pow(neighborhood_points[j].y-new_point.y, 2));
-                double last_cost = point_costs[neighborhood_points[j].x+neighborhood_points[j].y*map_size.x];
+                position = neighborhood_points[j].x+neighborhood_points[j].y*map_size.x+neighborhood_points[j].z*map_size.x*map_size.y;
+                double lenght = sqrt(pow(neighborhood_points[j].x-new_point.x, 2) + pow(neighborhood_points[j].y-new_point.y, 2) + pow(neighborhood_points[j].z-new_point.z, 2));
+                double last_cost = point_costs[position];
                 double new_cost = min_cost + lenght;
                 if (new_cost < last_cost){
-                    point_links[neighborhood_points[j].x+neighborhood_points[j].y*map_size.x] = new_point.x + new_point.y*map_size.x;
-                    point_costs[neighborhood_points[j].x+neighborhood_points[j].y*map_size.x] = new_cost;
+                    point_links[position] = new_position;
+                    point_costs[position] = new_cost;
                 }
                 
             }
             cout << 1 << endl;
-            point_links[new_point.x + new_point.y*map_size.x] = near_random_point.x + near_random_point.y * map_size.x;
-            point_costs[new_point.x + new_point.y*map_size.x] = min_cost;
+            point_links[new_position] = near_random_point.x + near_random_point.y * map_size.x + near_random_point.z * map_size.x * map_size.y;
+            point_costs[new_position] = min_cost;
             points.push_back(new_point);
             i++;
-            //show_obstacle();
-            //show_road();
-            //show();
 
-            if (new_point.x < end_point_radius+end_point.x and new_point.y < end_point_radius+end_point.y \
-                and new_point.x > end_point.x-end_point_radius and new_point.y > end_point.y-end_point_radius){
-                    point_links[end_point.x+end_point.y*map_size.x] = new_point.x+new_point.y*map_size.x;
-                    cout << "Find a way !!" << endl;
-                    is_find_a_way = true;
+            if (new_point.x < end_point_radius+end_point.x && new_point.y < end_point_radius+end_point.y && new_point.z < end_point_radius+end_point.z &&\
+                new_point.x > end_point.x-end_point_radius && new_point.y > end_point.y-end_point_radius && new_point.z > -end_point_radius+end_point.z){
+                    point_links[end_point.x+end_point.y*map_size.x+end_point.z*map_size.x*map_size.y] = new_point.x+new_point.y*map_size.x+new_point.z*map_size.x*map_size.y;
                 }
             
             cout << 4 << endl;
             break;
-        }
-        if (is_find_a_way){
-            //break;
         }
     }
     cout << points.size() << endl;
 }
 
 bool RRT::is_obstacle_on_road(const PointXYZ & main_point, const PointXYZ & point){
-    double r = sqrt(pow(main_point.x-point.x, 2) + pow(main_point.y-point.y, 2));
-            
+    double r = sqrt(pow(main_point.x-point.x, 2) + pow(main_point.y-point.y, 2) + pow(main_point.z-point.z, 2));
+    int a, b, c;    
     for (double i = 0; i <= r+0.3;i+=0.1){
-        int a = round((i * (point.x-main_point.x))/r + main_point.x);
-        int h = round((i * (point.y-main_point.y))/r + main_point.y);
-        if (map_obstacle[h][a]){
+        a = round((i * (point.x-main_point.x))/r + main_point.x);
+        b = round((i * (point.y-main_point.y))/r + main_point.y);
+        c = round((i * (point.z-main_point.z))/r + main_point.z);
+        if (map_obstacle[c][b][a]){
             return true;
         }
     }
@@ -243,25 +208,28 @@ bool RRT::is_obstacle_on_road(const PointXYZ & main_point, const PointXYZ & poin
 }
 
 void RRT::nearest_point(const PointXYZ &main_point, PointXYZ &returned_nearest_point){
+
     int r_min = -1, count = 0;
     for (int i=0; i < points.size(); i++){
-        int r = sqrt(pow(main_point.x-points[i].x, 2) + pow(main_point.y-points[i].y, 2));
+        int r = sqrt(pow(main_point.x-points[i].x, 2) + pow(main_point.y-points[i].y, 2) + pow(main_point.z-points[i].z, 2));
         if (r < r_min || r_min == -1){
             r_min = r;
-            count  = i;
+            count = i;
         }
     }
     returned_nearest_point.x = points[count].x;
     returned_nearest_point.y = points[count].y;
+    returned_nearest_point.z = points[count].z;
 }
 
 void RRT::find_neighborhood_point(const PointXYZ &main_point, vector<PointXYZ> &neighborhood_points){
+    neighborhood_points.clear();
     cout << 6 << endl;
     for (int i=0; i < points.size(); i++){
-        if (points[i].x == main_point.x && points[i].y == main_point.y){
+        if (points[i].x == main_point.x && points[i].y == main_point.y && points[i].z == main_point.z){
             continue;
         }
-        int r = sqrt(pow(main_point.x-points[i].x, 2) + pow(main_point.y-points[i].y, 2));
+        int r = sqrt(pow(main_point.x-points[i].x, 2) + pow(main_point.y-points[i].y, 2) + pow(main_point.z-points[i].z, 2));
         if (r <= neighborhood_radius && !is_obstacle_on_road(points[i], main_point)){
             neighborhood_points.push_back(points[i]);
         }
@@ -270,25 +238,17 @@ void RRT::find_neighborhood_point(const PointXYZ &main_point, vector<PointXYZ> &
 
 void RRT::read_map_from_file(string name){
     ifstream file(name);
-    char buf;
-    if (file.is_open())
-    {
-        for (int i = 0; i < map_size.y; i++){
-            for (int j = 0; j < map_size.x; j++){
-                file >> buf;
-                map_obstacle[i][j] = (int)(buf - '0');
+    
+    if (file.is_open()){
+        file >> map_size.x >> map_size.y >> map_size.z;
+
+        for (int i = 0; i < map_size.z; i++){
+            for (int j = 0; j < map_size.y; j++){
+                for (int k = 0; k < map_size.x; k++){
+                    file >> map_obstacle[i][j][k];
+                }
             }
-            cout << endl;
         }
     }
     file.close();
-}
-
-void RRT::draw_map(const vector<vector<int>> &map){
-    for (int i = 0; i < map_size.y; i++){
-        for (int j = 0; j < map_size.x; j++){
-            cout << map[i][j] << " ";
-        }
-        cout << endl;
-    }
 }
