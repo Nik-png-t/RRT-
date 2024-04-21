@@ -1,42 +1,57 @@
 #include "algorithm.hpp"
 
+/*
+rostopic pub /vehicle/rrt_end_position geometry_msgs/PoseStamped "header:
+  seq: 0
+  stamp:
+    secs: 0
+    nsecs: 0
+  frame_id: ''
+pose:
+  position:
+    x: 100.0
+    y: 100.0
+    z: 3.0
+  orientation:
+    x: 0.0
+    y: 0.0
+    z: 0.0
+    w: 0.0" 
+*/
+
 
 RRT::RRT(ros::NodeHandle nh){
     srand((unsigned) time(NULL));
     n = nh;
 
     // parameters
-    start_point.x = -1;
-    start_point.y = -1;// topic
-    start_point.z = -1;
-
-    end_point.x = 99;
-    end_point.y = 99;// topic
-    end_point.z = 99;
-
     max_point_radius = 4;
     end_point_radius = 8;
     neighborhood_radius = 30;
-    times = 2000;
+    times = 50;
 
+    markers.type = visualization_msgs::Marker::CUBE_LIST;
+    markers.action = visualization_msgs::Marker::ADD;
+    markers.header.frame_id = "map";
+    markers.pose.orientation.w = 0;
+    markers.pose.orientation.x = 0;
+    markers.pose.orientation.y = 0;
+    markers.pose.orientation.z = 0;
+    markers.scale.x = 1.0;
+    markers.scale.y = 1.0;
+    markers.scale.z = 1.0;
+    markers.color.a = 1.0f;
+    
+    
     points.push_back(start_point);
     point_links[start_point.x+start_point.y*map_size.x + start_point.z*map_size.x*map_size.y] = 1;
     point_costs[start_point.x+start_point.y*map_size.x + start_point.z*map_size.x*map_size.y] = 0;
-    
     point_links[end_point.x+end_point.y*map_size.x+end_point.z*map_size.x*map_size.y] = start_point.x+start_point.y*map_size.x+start_point.z*map_size.x*map_size.y;
-    vector<vector<vector<int>>> map_obstacle_(map_size.z, vector<vector<int>>(map_size.y, vector<int>(map_size.x)));
-    map_obstacle = map_obstacle_;
+    
+    
 
-    read_map_from_file("../maps/test_map.txt");
+    read_map_from_file("../maps/map1.txt");
     rosNodeInit();
-
-    //algorithm();
-    //show_obstacle();
-    //show_road();
-    //show();
-    //show_obstacle();
-    //show_result();
-    //show();
 }
 
 void RRT::rosNodeInit(){
@@ -46,6 +61,12 @@ void RRT::rosNodeInit(){
     end_position_sub = n.subscribe<geometry_msgs::PoseStamped>("/vehicle/rrt_end_position", 1, &RRT::end_position_callback, this);
 }
 
+void RRT::update(){
+    algorithm();
+    show_obstacle();
+    show_result();
+}
+
 void RRT::local_position_callback(const geometry_msgs::PoseStamped::ConstPtr& msg){
     start_point.x = msg->pose.position.x;
     start_point.y = msg->pose.position.y;
@@ -53,65 +74,57 @@ void RRT::local_position_callback(const geometry_msgs::PoseStamped::ConstPtr& ms
 }
 
 void RRT::end_position_callback(const geometry_msgs::PoseStamped::ConstPtr& msg){
-    end_point.x = msg->pose.position.x;
-    end_point.y = msg->pose.position.y;
-    end_point.z = msg->pose.position.z;
+    if (end_point.x != msg->pose.position.x || end_point.y != msg->pose.position.y || end_point.z != msg->pose.position.z){
+        end_point.x = msg->pose.position.x;
+        end_point.y = msg->pose.position.y;
+        end_point.z = msg->pose.position.z;
+        update();
+    }
 }
 
-// void RRT::minimize_trajectory(){
-    
-// }
+void RRT::show_result(){
+    markers.points.clear();
+    geometry_msgs::Point p;
+    markers.id = 0;
+    markers.color.b = 1.0;
+    markers.color.r = 1.0;
+    markers.color.g = 1.0;
+    p.x = end_point.x;
+    p.y = end_point.y;
+    p.z = end_point.z;
+    markers.points.push_back(p);
+    int a = end_point.x + end_point.y * map_size.x + end_point.z*map_size.x*map_size.y;
+    while(p.x != start_point.x || p.y != start_point.y || p.z != start_point.z){
+        a = point_links[a];
+        p.x = a%int(map_size.x);
+        p.y = a/int(map_size.x)%int(map_size.y);
+        p.z = a/int(map_size.x * map_size.y);
+        markers.points.push_back(p);
+    }
+    visualization_pub.publish(markers);
+}
 
-// void RRT::show_road(){
-//     vector<int> x, y;
-//     int a;
-//     x.push_back(start_point.x);
-//     y.push_back(start_point.y);
-//     plot(x, y, "o");
-//     x.clear();y.clear();
-//     for (int i = 1; i < points.size(); i++){
-//         x.push_back(points[i].x);
-//         y.push_back(points[i].y);
-//         plot(x, y, "o");
-//         a = point_links[points[i].x + points[i].y *map_size.x];
-//         x.push_back(a%int(map_size.x));
-//         y.push_back(a/map_size.x);
-//         plot(x, y);
-//         x.clear();y.clear();
-//     }
-// }
-
-// void RRT::show_result(){
-//     vector<int> x, y;
-//     int a, b, c;
-//     x.push_back(end_point.x);
-//     y.push_back(end_point.y);
-//     //x.push_back(new_point.x);
-//     //y.push_back(new_point.y);
-//     a = end_point.x + end_point.y * map_size.x;
-//     while(b != start_point.x || c != start_point.y){
-//         a = point_links[a];
-//         b = a%int(map_size.x);
-//         c = a/int(map_size.x);
-//         x.push_back(b);
-//         y.push_back(c);
-//     }
-//     plot(x, y);
-//     plot(x, y, "o");
-// }
-
-// void RRT::show_obstacle(){
-//     vector<int> x, y;
-//     for (int i = 0; i < map_size.y; i++){
-//         for (int j = 0; j < map_size.x; j++){
-//             if (map_obstacle[i][j]){
-//                 x.push_back(j);
-//                 y.push_back(i);
-//             }
-//         }
-//     }
-//     plot(x, y, "o");
-// }
+void RRT::show_obstacle(){
+    markers.points.clear();
+    geometry_msgs::Point p;
+    markers.id = 1;
+    markers.color.b = 1.0;
+    markers.color.r = 0.0;
+    markers.color.g = 0.0;
+    for (int i = 0; i < map_size.z; i++){
+        for (int j = 0; j < map_size.y; j++){
+            for (int k = 0; k < map_size.x; k++){
+                if (map_obstacle[i][j][k]){
+                    p.x = k;
+                    p.y = j;
+                    p.z = i;
+                    markers.points.push_back(p);
+                }
+            }
+        }
+    }
+    visualization_pub.publish(markers);
+}
 
 void RRT::algorithm(){
     int a, b, c, distance;
@@ -241,6 +254,8 @@ void RRT::read_map_from_file(string name){
     
     if (file.is_open()){
         file >> map_size.x >> map_size.y >> map_size.z;
+        vector<vector<vector<int>>> map_obstacle_(map_size.z, vector<vector<int>>(map_size.y, vector<int>(map_size.x)));
+        map_obstacle = map_obstacle_;
 
         for (int i = 0; i < map_size.z; i++){
             for (int j = 0; j < map_size.y; j++){

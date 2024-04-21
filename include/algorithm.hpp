@@ -20,18 +20,19 @@ class RRT{
         ros::NodeHandle                     n;
         ros::Publisher                      desired_position_pub, visualization_pub;
         ros::Subscriber                     local_position_sub, end_position_sub;
+        visualization_msgs::Marker          markers;
         void                                rosNodeInit();
         void                                local_position_callback(const geometry_msgs::PoseStamped::ConstPtr& msg);
         void                                end_position_callback(const geometry_msgs::PoseStamped::ConstPtr& msg);
     public:
         RRT(ros::NodeHandle nh);
-        void                        show_result();
-        void                        show_obstacle();
-        void                        show_road();
-        bool                        is_obstacle_on_road(const PointXYZ & main_point, const PointXYZ & point);
-        void                        first_edition();
-        void                        algorithm();
-        void                        read_map_from_file(string name);
-        void                        nearest_point(const PointXYZ &main_point, PointXYZ &returned_nearest_point);
-        void                        find_neighborhood_point(const PointXYZ &point, vector<PointXYZ> &neighborhood_points);
+        void                                update();
+        void                                show_result();
+        void                                show_obstacle();
+        void                                show_road();
+        bool                                is_obstacle_on_road(const PointXYZ & main_point, const PointXYZ & point);
+        void                                algorithm();
+        void                                read_map_from_file(string name);
+        void                                nearest_point(const PointXYZ &main_point, PointXYZ &returned_nearest_point);
+        void                                find_neighborhood_point(const PointXYZ &point, vector<PointXYZ> &neighborhood_points);
 };
