@@ -5,11 +5,13 @@ Format path is a file.txt containing [size x0 y0 z0 x1 y1 z1 ... xN yN zN]
 That example give start position(topic), end position(topic) and map obstacle(file).It send on topic need position.
 
 Plan: 
-1. Recoding 2D RRT* to 3D RRT*                          (Checking for problems) ! Problems !
+1. Recoding 2D RRT* to 3D RRT*                          (Succesfully working) 
 2. Connect algorithm to ROS                             (Succesfully connected)
-3. Show data on Gazebo                                  (Checking for problems) ! Problems !
-4. Global voxel size refactoring sending data to Gazebo 
+3. Show data on Gazebo                                  (Succesfully working) 
+4. Global voxel size refactoring sending data to Gazebo and connect import data map coordinates to global coordinates 
+                                                        (Succesfully working)
 5. Do function, who take quadrocopter position and position next point, output change point to next point and ending the programm, when quadrocopter be at last point.
+6. Can reboot, resend message with new start or end position
 
 
 End position send with topic
